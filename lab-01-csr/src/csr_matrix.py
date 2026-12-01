@@ -9,11 +9,40 @@ class CSRMatrix:
         :param col_indices: Список индексов столбцов для каждого значения из values.
         :param row_pointers: Список указателей начала строк в values.
         """
+        if not isinstance(rows, int) or isinstance(rows, bool) or rows < 0:
+            raise ValueError("Количество строк должно быть неотрицательным целым числом.")
+        if not isinstance(cols, int) or isinstance(cols, bool) or cols < 0:
+            raise ValueError("Количество столбцов должно быть неотрицательным целым числом.")
+        if len(values) != len(col_indices):
+            raise ValueError("Количество значений должно совпадать с количеством индексов столбцов.")
+        if len(row_pointers) != rows + 1:
+            raise ValueError("Количество указателей строк должно быть равно числу строк плюс один.")
+        if not row_pointers or row_pointers[0] != 0:
+            raise ValueError("Первый указатель строк должен быть равен нулю.")
+        if any(
+            not isinstance(pointer, int)
+            or isinstance(pointer, bool)
+            or pointer < 0
+            for pointer in row_pointers
+        ):
+            raise ValueError("Указатели строк должны быть неотрицательными целыми числами.")
+        if any(start > end for start, end in zip(row_pointers, row_pointers[1:])):
+            raise ValueError("Указатели строк должны идти в неубывающем порядке.")
+        if row_pointers[-1] != len(values):
+            raise ValueError("Последний указатель строк должен совпадать с числом значений.")
+        if any(
+            not isinstance(index, int)
+            or isinstance(index, bool)
+            or not 0 <= index < cols
+            for index in col_indices
+        ):
+            raise ValueError("Индекс столбца выходит за границы матрицы.")
+
         self.rows = rows
         self.cols = cols
-        self.values = values
-        self.col_indices = col_indices
-        self.row_pointers = row_pointers
+        self.values = list(values)
+        self.col_indices = list(col_indices)
+        self.row_pointers = list(row_pointers)
 
     @staticmethod
     def from_dense(dense_matrix_input):
@@ -25,6 +54,9 @@ class CSRMatrix:
         """
         rows = len(dense_matrix_input)
         cols = len(dense_matrix_input[0]) if rows > 0 else 0
+        if any(len(matrix_row) != cols for matrix_row in dense_matrix_input):
+            raise ValueError("Все строки матрицы должны иметь одинаковую длину.")
+
         values = []
         col_indices = []
         row_pointers = [0]
@@ -118,8 +150,21 @@ class CSRMatrix:
         :param number: Скаляр, на который умножается матрица.
         :return: Новая CSR-матрица, являющаяся результатом умножения.
         """
-        values = [value * number for value in self.values]
-        return CSRMatrix(self.rows, self.cols, values, self.col_indices, self.row_pointers)
+        values = []
+        col_indices = []
+        row_pointers = [0]
+
+        for row in range(self.rows):
+            start = self.row_pointers[row]
+            end = self.row_pointers[row + 1]
+            for index in range(start, end):
+                value = self.values[index] * number
+                if value != 0:
+                    values.append(value)
+                    col_indices.append(self.col_indices[index])
+            row_pointers.append(len(values))
+
+        return CSRMatrix(self.rows, self.cols, values, col_indices, row_pointers)
 
     def multiply(self, matrix):
         """
@@ -182,6 +227,8 @@ class CSRMatrix:
         :return: Определитель матрицы.
         """
         size = len(matrix)
+        if size == 0:
+            return 1
         if size == 1:
             return matrix[0][0]
         if size == 2:

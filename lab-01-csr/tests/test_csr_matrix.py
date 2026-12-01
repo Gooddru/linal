@@ -117,6 +117,43 @@ class TestCSRMatrix(unittest.TestCase):
 
         self.assertEqual(dense_matrix, [[5]])
 
+    def test_from_dense_rejects_rows_with_different_lengths(self):
+        with self.assertRaises(ValueError):
+            CSRMatrix.from_dense([[1, 2], [3]])
+
+    def test_constructor_rejects_invalid_csr_structure(self):
+        invalid_matrices = [
+            (2, 2, [1], [0], [0, 1]),
+            (1, 2, [1], [0], [0, 0]),
+            (1, 2, [1], [2], [0, 1]),
+            (1, 2, [1], [0], [0, 1, 1]),
+        ]
+
+        for args in invalid_matrices:
+            with self.subTest(args=args):
+                with self.assertRaises(ValueError):
+                    CSRMatrix(*args)
+
+    def test_scalar_multiply_does_not_share_mutable_storage(self):
+        matrix = CSRMatrix.from_dense([[1, 0], [0, 2]])
+
+        result = matrix.scalar_multiply(3)
+        result.values[0] = 100
+        result.col_indices[0] = 1
+        result.row_pointers[1] = 0
+
+        self.assertEqual(matrix.to_dense(), [[1, 0], [0, 2]])
+
+    def test_scalar_multiply_by_zero_removes_stored_values(self):
+        matrix = CSRMatrix.from_dense([[1, 0], [0, 2]])
+
+        result = matrix.scalar_multiply(0)
+
+        self.assertEqual(result.values, [])
+        self.assertEqual(result.col_indices, [])
+        self.assertEqual(result.row_pointers, [0, 0, 0])
+        self.assertEqual(result.to_dense(), [[0, 0], [0, 0]])
+
     def test_non_square_matrix_multiply(self):
         dense_matrix_1 = [
             [1, 2],
@@ -203,6 +240,11 @@ class TestCSRMatrix(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             csr_matrix.determinant_and_inverse()
+
+    def test_determinant_of_empty_matrix(self):
+        csr_matrix = CSRMatrix(0, 0, [], [], [0])
+
+        self.assertEqual(csr_matrix.determinant_and_inverse(), (1, "Да"))
 
     def test_determinant_and_inverse_non_invertible(self):
         dense_matrix = [
